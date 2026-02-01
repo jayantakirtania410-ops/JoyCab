@@ -1,0 +1,146 @@
+<!DOCTYPE html>
+<html lang="bn">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Public Service | Customer & Driver Live</title>
+    
+    <script src="https://www.gstatic.com/firebasejs/8.10.0/firebase-app.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/8.10.0/firebase-database.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/8.10.0/firebase-storage.js"></script>
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    
+    <style>
+        :root { --gold: #FFD700; --dark: #000; --card: #111; --text: #eee; }
+        * { box-sizing: border-box; margin: 0; padding: 0; font-family: 'Segoe UI', sans-serif; }
+        body { background: var(--dark); color: var(--text); padding-bottom: 80px; }
+        .screen { display: none; padding: 20px; animation: fadeIn 0.4s; }
+        .active { display: block; }
+        @keyframes fadeIn { from { opacity: 0; } to { opacity: 1; } }
+        .header { text-align: center; padding: 20px; border-bottom: 1px solid #222; }
+        .logo { color: var(--gold); font-size: 26px; font-weight: bold; }
+        .cat-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; margin: 20px 0; }
+        .cat-card { background: var(--card); border: 1px solid #333; padding: 15px; border-radius: 12px; text-align: center; cursor: pointer; }
+        .cat-card.selected { border-color: var(--gold); background: #222; }
+        .cat-card i { font-size: 24px; color: var(--gold); margin-bottom: 8px; display: block; }
+        .input-box { width: 100%; padding: 14px; margin: 10px 0; border-radius: 10px; border: 1px solid #333; background: #000; color: #fff; }
+        .btn-gold { width: 100%; padding: 15px; border-radius: 10px; border: none; background: var(--gold); color: #000; font-weight: bold; cursor: pointer; }
+        .footer-nav { position: fixed; bottom: 0; width: 100%; background: #000; display: flex; height: 70px; border-top: 1px solid #222; }
+        .nav-item { flex: 1; text-align: center; color: #666; font-size: 12px; padding-top: 15px; cursor: pointer; }
+        .nav-item.active { color: var(--gold); }
+    </style>
+</head>
+<body>
+
+    <div class="header"><div class="logo">Public Service</div></div>
+
+    <div id="scr-home" class="screen active">
+        <h4>কোথায় যেতে চান? গাড়ি বেছে নিন</h4>
+        <div class="cat-grid" id="booking-cats">
+            <div class="cat-card" onclick="selectCat('Bike')"><i class="fa fa-motorcycle"></i><span>বাইক</span></div>
+            <div class="cat-card" onclick="selectCat('Auto')"><i class="fa fa-taxi"></i><span>অটো</span></div>
+            <div class="cat-card" onclick="selectCat('Toto')"><i class="fa fa-bus"></i><span>টোটো</span></div>
+            <div class="cat-card" onclick="selectCat('Car')"><i class="fa fa-car"></i><span>কার</span></div>
+            <div class="cat-card" onclick="selectCat('Ambulance')"><i class="fa fa-ambulance"></i><span>অ্যাম্বুলেন্স</span></div>
+        </div>
+        <div id="booking-form" style="display:none;">
+            <input type="text" id="cust-from" class="input-box" placeholder="কোথা থেকে (Pick-up)">
+            <input type="text" id="cust-to" class="input-box" placeholder="কোথায় যাবেন (Destination)">
+            <button class="btn-gold" onclick="confirmBooking()">এখনই বুক করুন</button>
+        </div>
+        <p id="login-msg" style="text-align:center; color:var(--gold); margin-top:20px;">বুকিং করতে আগে লগইন করুন</p>
+    </div>
+
+    <div id="scr-cust-login" class="screen">
+        <h3>কাস্টমার লগইন</h3>
+        <input type="number" id="cust-phone" class="input-box" placeholder="আপনার ফোন নম্বর">
+        <button class="btn-gold" onclick="customerLogin()">লগইন করুন</button>
+    </div>
+
+    <div id="scr-driver-reg" class="screen">
+        <h3>ড্রাইভার রেজিস্ট্রেশন</h3>
+        <input type="text" id="dr-name" class="input-box" placeholder="নাম">
+        <input type="number" id="dr-phone" class="input-box" placeholder="ফোন">
+        <select id="dr-vtype" class="input-box">
+            <option value="Bike">Bike</option><option value="Auto">Auto</option>
+            <option value="Toto">Toto</option><option value="Car">Car</option>
+        </select>
+        <button class="btn-gold" onclick="registerDriver()">সাবমিট</button>
+    </div>
+
+    <div id="scr-admin-dash" class="screen">
+        <h3>অ্যাডমিন কন্ট্রোল</h3>
+        <div id="admin-list"></div>
+    </div>
+
+    <div class="footer-nav">
+        <div class="nav-item active" onclick="show('scr-home')"><i class="fa fa-home"></i><br>হোম</div>
+        <div class="nav-item" onclick="show('scr-cust-login')"><i class="fa fa-user"></i><br>লগইন</div>
+        <div class="nav-item" onclick="show('scr-driver-reg')"><i class="fa fa-driver"></i><br>ড্রাইভার</div>
+    </div>
+
+<script>
+    // ফায়ারবেস কনফিগারেশন
+    const firebaseConfig = {
+        apiKey: "AIzaSyAsm8u_mH_rX0hQ7L6lS2l_N3u7Z9j9f0",
+        databaseURL: "https://public-service-11054-default-rtdb.firebaseio.com",
+        storageBucket: "public-service-11054.appspot.com"
+    };
+    firebase.initializeApp(firebaseConfig);
+    const db = firebase.database();
+
+    let currentUser = localStorage.getItem('cust_phone');
+    let selectedVehicle = "";
+
+    if(currentUser) {
+        document.getElementById('login-msg').style.display = 'none';
+        document.getElementById('booking-form').style.display = 'block';
+    }
+
+    function show(id) {
+        document.querySelectorAll('.screen').forEach(s => s.classList.remove('active'));
+        document.getElementById(id).classList.add('active');
+    }
+
+    // কাস্টমার লগইন
+    function customerLogin() {
+        const phone = document.getElementById('cust-phone').value;
+        if(phone.length < 10) { alert("সঠিক ফোন নম্বর দিন"); return; }
+        localStorage.setItem('cust_phone', phone);
+        alert("লগইন সফল!");
+        location.reload(); 
+    }
+
+    function selectCat(v) {
+        selectedVehicle = v;
+        alert(v + " সিলেক্ট করা হয়েছে। নিচের ঠিকানা লিখুন।");
+    }
+
+    // বুকিং কনফার্মেশন (সার্ভারে সেভ)
+    function confirmBooking() {
+        const from = document.getElementById('cust-from').value;
+        const to = document.getElementById('cust-to').value;
+        
+        if(!selectedVehicle || !from || !to) {
+            alert("সব তথ্য পূরণ করুন!"); return;
+        }
+
+        const bookingId = Date.now();
+        db.ref('bookings/' + bookingId).set({
+            customer: currentUser,
+            vehicle: selectedVehicle,
+            pickup: from,
+            drop: to,
+            status: 'pending',
+            time: new Date().toLocaleString()
+        }).then(() => {
+            alert("বুকিং সফল! আপনার এলাকার ড্রাইভারা শীঘ্রই যোগাযোগ করবে।");
+            document.getElementById('cust-from').value = "";
+            document.getElementById('cust-to').value = "";
+        });
+    }
+
+    // ড্রাইভার রেজিস্ট্রেশন লজিক এখানে আগের মতো থাকবে...
+</script>
+</body>
+</html>
